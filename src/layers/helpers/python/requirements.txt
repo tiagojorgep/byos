@@ -1,0 +1,2 @@
+# Runtime dependencies bundled in the layer. boto3 is provided by the Lambda runtime.
+jsonschema

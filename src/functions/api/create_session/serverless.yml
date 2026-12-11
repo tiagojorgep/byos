@@ -1,0 +1,66 @@
+service: remote-presentation-create-session
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: python3.14
+  architecture: arm64
+  region: us-east-2
+  stage: ${opt:stage, 'dev'}
+  memorySize: 256
+  timeout: 10
+  logRetentionInDays: 30
+  # Routes attach to the shared REST API from src/resources/aws/apigateway
+  apiGateway:
+    restApiId: ${ssm:/remote-presentation/${self:provider.stage}/api-rest-api-id}
+    restApiRootResourceId: ${ssm:/remote-presentation/${self:provider.stage}/api-root-resource-id}
+    restApiResources:
+      v1/sessions: ${ssm:/remote-presentation/${self:provider.stage}/api-sessions-resource-id}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action: dynamodb:PutItem
+          Resource: ${ssm:/remote-presentation/${self:provider.stage}/table-arn}
+        - Effect: Allow
+          Action: iot:AttachPolicy
+          # Documented exception to the no-wildcard rule: IAM evaluates the raw Cognito identity id
+          # as the resource (not an ARN) and rejects any non-ARN pattern, so only '*' works.
+          # Mitigation: a single action, the policy name is fixed by environment, and the
+          # identity id is validated against a strict regex before the call.
+          Resource: '*'
+
+custom:
+  ssmPrefix: /remote-presentation/${self:provider.stage}
+  webBaseUrl: https://${ssm:/remote-presentation/${self:provider.stage}/distribution-domain}
+
+package:
+  patterns:
+    - '!tests/**'
+    - '!events/**'
+    - '!serverless.yml'
+
+functions:
+  createSession:
+    name: remote-presentation-${self:provider.stage}-create-session
+    handler: handler.run
+    description: Creates a presentation session and authorizes the presenter identity to publish
+    layers:
+      - ${ssm:/remote-presentation/${self:provider.stage}/helpers-layer-arn}
+    environment:
+      APP_NAME: remote-presentation
+      ENVIRONMENT: ${self:provider.stage}
+      REGION: ${self:provider.region}
+      TABLE_NAME: ${ssm:/remote-presentation/${self:provider.stage}/table-name}
+      IOT_MASTER_POLICY_NAME: ${ssm:/remote-presentation/${self:provider.stage}/iot-master-policy-name}
+      WEB_BASE_URL: ${self:custom.webBaseUrl}
+      CORS_ALLOW_ORIGIN: ${self:custom.webBaseUrl}
+      SESSION_TTL_DAYS: '30'
+    events:
+      - http:
+          path: v1/sessions
+          method: post
+          # CORS preflight is defined in the apigateway service (owner of /v1/sessions)
+          authorizer:
+            type: COGNITO_USER_POOLS
+            authorizerId: ${ssm:/remote-presentation/${self:provider.stage}/api-authorizer-id}

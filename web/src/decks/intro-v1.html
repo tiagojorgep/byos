@@ -1,0 +1,54 @@
+<!doctype html>
+<!--
+  Deck convention:
+  - Each slide is a <section class="slide">. The slide index is its position in this file.
+  - The presenter and the viewers load this same file; only the slide index travels over MQTT.
+  - Keep the deck self-contained (inline CSS, no external requests that need auth).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intro</title>
+  <style>
+    html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
+    .slide {
+      box-sizing: border-box;
+      height: 100%;
+      padding: 8vh 8vw;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: #0f172a;
+      color: #f1f5f9;
+    }
+    .slide h1 { margin: 0 0 1rem; font-size: clamp(2rem, 6vw, 4.5rem); }
+    .slide p, .slide li { font-size: clamp(1.1rem, 2.6vw, 2rem); color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <section class="slide">
+    <h1>Remote presentations</h1>
+    <p>Follow the presenter live on your own device.</p>
+  </section>
+
+  <section class="slide">
+    <h1>How it works</h1>
+    <ul>
+      <li>The presenter controls the slides</li>
+      <li>Viewers scan a QR code and join instantly</li>
+      <li>Everyone stays on the same slide</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <h1>Late joiners</h1>
+    <p>Joining mid-presentation shows the current slide right away.</p>
+  </section>
+
+  <section class="slide">
+    <h1>Thank you</h1>
+    <p>Questions?</p>
+  </section>
+</body>
+</html>

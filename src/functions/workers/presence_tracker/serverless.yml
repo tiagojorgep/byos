@@ -1,0 +1,48 @@
+service: remote-presentation-presence-tracker
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: python3.14
+  architecture: arm64
+  region: us-east-2
+  stage: ${opt:stage, 'dev'}
+  memorySize: 256
+  timeout: 10
+  logRetentionInDays: 30
+  iam:
+    role:
+      statements:
+        # Transactional Put/Update on client and session items, plus consistent reads
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+          Resource: ${ssm:/remote-presentation/${self:provider.stage}/table-arn}
+
+package:
+  patterns:
+    - '!tests/**'
+    - '!events/**'
+    - '!serverless.yml'
+
+functions:
+  presenceTracker:
+    name: remote-presentation-${self:provider.stage}-presence-tracker
+    handler: handler.run
+    description: Counts connected viewers per session from IoT Core lifecycle events
+    layers:
+      - ${ssm:/remote-presentation/${self:provider.stage}/helpers-layer-arn}
+    environment:
+      APP_NAME: remote-presentation
+      ENVIRONMENT: ${self:provider.stage}
+      REGION: ${self:provider.region}
+      TABLE_NAME: ${ssm:/remote-presentation/${self:provider.stage}/table-name}
+    events:
+      - iot:
+          name: remote_presentation_${self:provider.stage}_presence
+          description: Forward connect and disconnect lifecycle events to the presence tracker
+          # Only connect/disconnect matter. Filtering here avoids paying for connect_failed invocations.
+          sql: "SELECT * FROM '$aws/events/presence/+/+' WHERE eventType = 'connected' OR eventType = 'disconnected'"
+          sqlVersion: '2016-03-23'

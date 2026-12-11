@@ -1,0 +1,63 @@
+service: remote-presentation-get-session-stats
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: python3.14
+  architecture: arm64
+  region: us-east-2
+  stage: ${opt:stage, 'dev'}
+  memorySize: 256
+  timeout: 5
+  logRetentionInDays: 30
+  # Routes attach to the shared REST API from src/resources/aws/apigateway
+  apiGateway:
+    restApiId: ${ssm:/remote-presentation/${self:provider.stage}/api-rest-api-id}
+    restApiRootResourceId: ${ssm:/remote-presentation/${self:provider.stage}/api-root-resource-id}
+    restApiResources:
+      v1/sessions: ${ssm:/remote-presentation/${self:provider.stage}/api-sessions-resource-id}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action: dynamodb:GetItem
+          Resource: ${ssm:/remote-presentation/${self:provider.stage}/table-arn}
+
+custom:
+  webBaseUrl: https://${ssm:/remote-presentation/${self:provider.stage}/distribution-domain}
+
+package:
+  patterns:
+    - '!tests/**'
+    - '!events/**'
+    - '!serverless.yml'
+
+functions:
+  getSessionStats:
+    name: remote-presentation-${self:provider.stage}-get-session-stats
+    handler: handler.run
+    description: Returns live audience counters of a session to its presenter
+    layers:
+      - ${ssm:/remote-presentation/${self:provider.stage}/helpers-layer-arn}
+    environment:
+      APP_NAME: remote-presentation
+      ENVIRONMENT: ${self:provider.stage}
+      REGION: ${self:provider.region}
+      TABLE_NAME: ${ssm:/remote-presentation/${self:provider.stage}/table-name}
+      CORS_ALLOW_ORIGIN: ${self:custom.webBaseUrl}
+    events:
+      - http:
+          path: v1/sessions/{session_id}/stats
+          method: get
+          request:
+            parameters:
+              paths:
+                session_id: true
+          cors:
+            origin: ${self:custom.webBaseUrl}
+            headers:
+              - Content-Type
+              - Authorization
+          authorizer:
+            type: COGNITO_USER_POOLS
+            authorizerId: ${ssm:/remote-presentation/${self:provider.stage}/api-authorizer-id}

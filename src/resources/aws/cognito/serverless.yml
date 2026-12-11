@@ -1,0 +1,203 @@
+service: remote-presentation-cognito
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  region: us-east-2
+  stage: ${opt:stage, 'dev'}
+
+custom:
+  ssmPrefix: /remote-presentation/${self:provider.stage}
+
+resources:
+  Resources:
+    # Presenter accounts. Created by an admin script only (no self sign-up).
+    UserPool:
+      Type: AWS::Cognito::UserPool
+      Properties:
+        UserPoolName: remote-presentation-${self:provider.stage}
+        UsernameAttributes:
+          - email
+        AdminCreateUserConfig:
+          AllowAdminCreateUserOnly: true
+        Policies:
+          PasswordPolicy:
+            MinimumLength: 12
+            RequireLowercase: true
+            RequireUppercase: true
+            RequireNumbers: true
+            RequireSymbols: false
+
+    # Public client (browser). USER_PASSWORD_AUTH is used by the custom login form.
+    UserPoolClient:
+      Type: AWS::Cognito::UserPoolClient
+      Properties:
+        ClientName: remote-presentation-web-${self:provider.stage}
+        UserPoolId: !Ref UserPool
+        GenerateSecret: false
+        ExplicitAuthFlows:
+          - ALLOW_USER_PASSWORD_AUTH
+          - ALLOW_REFRESH_TOKEN_AUTH
+        PreventUserExistenceErrors: ENABLED
+        TokenValidityUnits:
+          AccessToken: minutes
+          IdToken: minutes
+          RefreshToken: days
+        AccessTokenValidity: 60
+        IdTokenValidity: 60
+        RefreshTokenValidity: 30
+
+    IdentityPool:
+      Type: AWS::Cognito::IdentityPool
+      Properties:
+        IdentityPoolName: remote-presentation-${self:provider.stage}
+        AllowUnauthenticatedIdentities: true
+        AllowClassicFlow: false
+        CognitoIdentityProviders:
+          - ClientId: !Ref UserPoolClient
+            ProviderName: !GetAtt UserPool.ProviderName
+            ServerSideTokenCheck: true
+
+    # Viewers: anonymous, subscribe-only except for poll votes. IAM policy only (IoT policy is not evaluated for unauthenticated identities).
+    ViewerRole:
+      Type: AWS::IAM::Role
+      Properties:
+        RoleName: remote-presentation-${self:provider.stage}-viewer
+        AssumeRolePolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal:
+                Federated: cognito-identity.amazonaws.com
+              Action: sts:AssumeRoleWithWebIdentity
+              Condition:
+                StringEquals:
+                  'cognito-identity.amazonaws.com:aud': !Ref IdentityPool
+                ForAnyValue:StringLike:
+                  'cognito-identity.amazonaws.com:amr': unauthenticated
+        Policies:
+          - PolicyName: viewer-iot-access
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: iot:Connect
+                  Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:client/viewer-*
+                - Effect: Allow
+                  Action: iot:Subscribe
+                  Resource:
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/state
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/pointer
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/poll
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/quiz
+                - Effect: Allow
+                  Action: iot:Receive
+                  Resource:
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/state
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/pointer
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/poll
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/quiz
+                # Poll votes, questions and quiz answers: the only topics a viewer can publish to (never retained)
+                - Effect: Allow
+                  Action: iot:Publish
+                  Resource:
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/vote
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/question
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/answer
+                # Block MQTT wildcards so a viewer cannot subscribe to every session at once
+                - Effect: Deny
+                  Action: iot:Subscribe
+                  Resource:
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/*+*
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/*#*
+
+    # Presenter: publishes the session topics and receives poll votes. Must stay in sync with the IoT master policy.
+    MasterRole:
+      Type: AWS::IAM::Role
+      Properties:
+        RoleName: remote-presentation-${self:provider.stage}-master
+        AssumeRolePolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal:
+                Federated: cognito-identity.amazonaws.com
+              Action: sts:AssumeRoleWithWebIdentity
+              Condition:
+                StringEquals:
+                  'cognito-identity.amazonaws.com:aud': !Ref IdentityPool
+                ForAnyValue:StringLike:
+                  'cognito-identity.amazonaws.com:amr': authenticated
+        Policies:
+          - PolicyName: master-iot-access
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: iot:Connect
+                  Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:client/master-*
+                - Effect: Allow
+                  Action:
+                    - iot:Publish
+                    - iot:RetainPublish
+                  Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/state
+                - Effect: Allow
+                  Action: iot:Publish
+                  Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/pointer
+                - Effect: Allow
+                  Action:
+                    - iot:Publish
+                    - iot:RetainPublish
+                  Resource:
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/poll
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/quiz
+                - Effect: Allow
+                  Action: iot:Subscribe
+                  Resource:
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/vote
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/question
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/suggestion
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/answer
+                - Effect: Allow
+                  Action: iot:Receive
+                  Resource:
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/vote
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/question
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/suggestion
+                    - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/answer
+
+    IdentityPoolRoles:
+      Type: AWS::Cognito::IdentityPoolRoleAttachment
+      Properties:
+        IdentityPoolId: !Ref IdentityPool
+        Roles:
+          unauthenticated: !GetAtt ViewerRole.Arn
+          authenticated: !GetAtt MasterRole.Arn
+
+    UserPoolIdParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/user-pool-id
+        Type: String
+        Value: !Ref UserPool
+
+    UserPoolArnParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/user-pool-arn
+        Type: String
+        Value: !GetAtt UserPool.Arn
+
+    UserPoolClientIdParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/user-pool-client-id
+        Type: String
+        Value: !Ref UserPoolClient
+
+    IdentityPoolIdParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/identity-pool-id
+        Type: String
+        Value: !Ref IdentityPool

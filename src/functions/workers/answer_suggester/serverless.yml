@@ -1,0 +1,68 @@
+service: remote-presentation-answer-suggester
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: python3.14
+  architecture: arm64
+  region: us-east-2
+  stage: ${opt:stage, 'dev'}
+  memorySize: 256
+  timeout: 30
+  logRetentionInDays: 30
+  iam:
+    role:
+      statements:
+        # Session budget: one atomic counter on the session item
+        - Effect: Allow
+          Action: dynamodb:UpdateItem
+          Resource: ${ssm:/remote-presentation/${self:provider.stage}/table-arn}
+        # Cross-region inference profile plus the foundation model in every region it can route to
+        - Effect: Allow
+          Action: bedrock:InvokeModel
+          Resource:
+            - arn:aws:bedrock:${self:provider.region}:${aws:accountId}:inference-profile/${self:custom.modelId}
+            - arn:aws:bedrock:*::foundation-model/${self:custom.foundationModel}
+        - Effect: Allow
+          Action: iot:DescribeEndpoint
+          Resource: '*'
+        # Suggestions go only to the presenter's topic
+        - Effect: Allow
+          Action: iot:Publish
+          Resource: arn:aws:iot:${self:provider.region}:${aws:accountId}:topic/presentation/*/suggestion
+
+custom:
+  modelId: us.anthropic.claude-haiku-4-5-20251001-v1:0
+  foundationModel: anthropic.claude-haiku-4-5-20251001-v1:0
+
+package:
+  patterns:
+    - '!tests/**'
+    - '!events/**'
+    - '!serverless.yml'
+
+functions:
+  answerSuggester:
+    name: remote-presentation-${self:provider.stage}-answer-suggester
+    handler: handler.run
+    description: Suggests answers to audience questions with Amazon Bedrock, for the presenter only
+    # No reserved concurrency: the dev account limit is 10 concurrent executions, all unreserved.
+    # Cost is capped by MAX_SUGGESTIONS_PER_SESSION instead.
+    maximumRetryAttempts: 0
+    maximumEventAge: 120
+    layers:
+      - ${ssm:/remote-presentation/${self:provider.stage}/helpers-layer-arn}
+    environment:
+      APP_NAME: remote-presentation
+      ENVIRONMENT: ${self:provider.stage}
+      REGION: ${self:provider.region}
+      TABLE_NAME: ${ssm:/remote-presentation/${self:provider.stage}/table-name}
+      MODEL_ID: ${self:custom.modelId}
+      MAX_SUGGESTIONS_PER_SESSION: '200'
+    events:
+      - iot:
+          name: remote_presentation_${self:provider.stage}_questions
+          description: Send every audience question to the answer suggester
+          # topic(2) is the session id; only the fields the model needs are forwarded (no name or country)
+          sql: "SELECT id, text, topic(2) AS session_id FROM 'presentation/+/question'"
+          sqlVersion: '2016-03-23'

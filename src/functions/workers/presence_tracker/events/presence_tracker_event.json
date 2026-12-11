@@ -1,0 +1,9 @@
+{
+  "clientId": "viewer-abcde12345-k3j9x2",
+  "eventType": "connected",
+  "timestamp": 1763851200000,
+  "sessionIdentifier": "00000000-0000-0000-0000-000000000000",
+  "principalIdentifier": "us-east-2:11111111-2222-3333-4444-555555555555",
+  "ipAddress": "203.0.113.10",
+  "versionNumber": 0
+}

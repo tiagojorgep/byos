@@ -1,0 +1,69 @@
+service: remote-presentation-iot
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  region: us-east-2
+  stage: ${opt:stage, 'dev'}
+
+custom:
+  ssmPrefix: /remote-presentation/${self:provider.stage}
+
+resources:
+  Resources:
+    # IoT policy attached to the presenter's Cognito identity by the create_session function.
+    # Authenticated Cognito identities are evaluated against this policy AND the IAM role policy.
+    # Keep it in sync with the authenticated role in the cognito service.
+    MasterPolicy:
+      Type: AWS::IoT::Policy
+      Properties:
+        PolicyName: remote-presentation-${self:provider.stage}-master
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action: iot:Connect
+              Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:client/master-*
+            - Effect: Allow
+              Action:
+                - iot:Publish
+                - iot:RetainPublish
+              Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/state
+            - Effect: Allow
+              Action: iot:Publish
+              Resource: !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/pointer
+            - Effect: Allow
+              Action:
+                - iot:Publish
+                - iot:RetainPublish
+              Resource:
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/poll
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/quiz
+            - Effect: Allow
+              Action: iot:Subscribe
+              Resource:
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/vote
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/question
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/suggestion
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topicfilter/presentation/*/answer
+            - Effect: Allow
+              Action: iot:Receive
+              Resource:
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/vote
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/question
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/suggestion
+                - !Sub arn:aws:iot:${AWS::Region}:${AWS::AccountId}:topic/presentation/*/answer
+
+    MasterPolicyNameParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/iot-master-policy-name
+        Type: String
+        Value: !Ref MasterPolicy
+
+    MasterPolicyArnParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/iot-master-policy-arn
+        Type: String
+        Value: !GetAtt MasterPolicy.Arn

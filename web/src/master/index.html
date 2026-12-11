@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Presenter</title>
+  <link rel="stylesheet" href="/shared/style.css">
+</head>
+<body>
+  <main id="login-view" class="card" hidden>
+    <h1>Presenter sign in</h1>
+    <form id="login-form">
+      <label>Email <input id="email" type="email" autocomplete="username" required></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+      <p id="login-error" class="error" role="alert"></p>
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+
+  <main id="start-view" class="card" hidden>
+    <h1>Start a presentation</h1>
+    <form id="start-form">
+      <label>Deck <input id="deck" type="text" value="intro-v1" pattern="[a-z0-9\-]{1,64}" required></label>
+      <label>Fixed link code (optional)
+        <input id="session-code" type="text" pattern="[a-z0-9]{10}" maxlength="10" autocomplete="off" spellcheck="false" placeholder="10 lowercase letters or digits">
+        <span class="field-hint">Same code, same viewer link every time, so a printed QR code keeps working. Leave empty for a random link.</span>
+      </label>
+      <p id="start-error" class="error" role="alert"></p>
+      <button type="submit">Start session</button>
+      <button id="sign-out" type="button" class="secondary">Sign out</button>
+    </form>
+  </main>
+
+  <div id="present-view" class="present" hidden>
+    <header class="toolbar">
+      <span id="status-dot" class="dot" title="Connection status"></span>
+      <button id="prev" type="button" class="secondary">Prev</button>
+      <span id="counter" class="counter">-</span>
+      <button id="next" type="button">Next</button>
+      <button id="laser" type="button" class="secondary" title="Laser pointer (L)" aria-pressed="false">Laser</button>
+      <button id="notes-toggle" type="button" class="secondary" title="Speaker notes (N)" aria-pressed="false">Notes</button>
+      <button id="polls-toggle" type="button" class="secondary" title="Audience polls (P)" aria-pressed="false">Polls</button>
+      <button id="questions-toggle" type="button" class="secondary" title="Audience questions (Q)" aria-pressed="false">Questions <span id="question-toolbar-badge" class="poll-badge question-badge" title="New questions" hidden></span></button>
+      <button id="quiz-toggle" type="button" class="secondary" title="End-of-talk quiz (K)" aria-pressed="false">Quiz <span id="quiz-badge" class="poll-badge" title="Players in the quiz" hidden></span></button>
+      <button id="fullscreen" type="button" class="secondary" title="Fullscreen (F)" hidden>Fullscreen</button>
+      <span id="stats" class="stats" title="Viewers online now and session peak (updates every 10s)">Online - · Peak -</span>
+      <span class="spacer"></span>
+      <input id="viewer-url" type="text" readonly aria-label="Viewer URL">
+      <button id="copy" type="button" class="secondary">Copy link</button>
+      <button id="end" type="button" class="danger">End session</button>
+    </header>
+    <div class="stage">
+      <iframe id="deck-frame" class="deck" title="Deck"></iframe>
+      <aside id="side-panel" class="notes-panel" aria-label="Presenter panel" hidden>
+        <div class="panel-tabs" role="tablist">
+          <button id="tab-notes" type="button" class="panel-tab" role="tab" aria-selected="true" aria-controls="notes-view">Notes</button>
+          <button id="tab-polls" type="button" class="panel-tab" role="tab" aria-selected="false" aria-controls="polls-view">Polls <span id="poll-badge" class="poll-badge" title="Votes on the live poll" hidden></span></button>
+          <button id="tab-questions" type="button" class="panel-tab" role="tab" aria-selected="false" aria-controls="questions-view">Questions <span id="question-badge" class="poll-badge question-badge" title="New questions" hidden></span></button>
+          <button id="tab-quiz" type="button" class="panel-tab" role="tab" aria-selected="false" aria-controls="quiz-view">Quiz</button>
+          <span id="notes-timer" class="notes-timer" title="Time since the session started">00:00</span>
+        </div>
+
+        <section id="notes-view" class="panel-view" role="tabpanel" aria-label="Speaker notes">
+          <div class="notes-meta">
+            <span id="notes-slide">-</span>
+            <span class="notes-tools">
+              <button id="notes-smaller" type="button" class="secondary small" title="Smaller notes text">A-</button>
+              <button id="notes-larger" type="button" class="secondary small" title="Larger notes text">A+</button>
+            </span>
+          </div>
+          <p id="notes-text" class="notes-text"></p>
+          <p class="notes-next"><span class="notes-label">Next</span> <span id="notes-next"></span></p>
+        </section>
+
+        <section id="polls-view" class="panel-view polls-view" role="tabpanel" aria-label="Audience polls" hidden>
+          <div id="poll-live" aria-live="polite"></div>
+          <form id="poll-form" class="poll-form" autocomplete="off">
+            <h4 class="poll-history-title">New poll</h4>
+            <label>Start from
+              <select id="poll-template">
+                <option value="">Blank poll</option>
+              </select>
+            </label>
+            <label>Question <input id="poll-question" type="text" maxlength="200" placeholder="What best describes your role?"></label>
+            <label>Options, one per line
+              <textarea id="poll-options" rows="5" placeholder="Developer&#10;Architect&#10;Executive"></textarea>
+            </label>
+            <p id="poll-error" class="error" role="alert"></p>
+            <button type="submit">Launch poll</button>
+          </form>
+          <div id="poll-history" class="poll-history"></div>
+        </section>
+
+        <section id="questions-view" class="panel-view polls-view" role="tabpanel" aria-label="Audience questions" hidden>
+          <div class="questions-head">
+            <p id="questions-summary" class="poll-status"></p>
+            <button id="questions-pt" type="button" class="secondary small" aria-pressed="false" title="Also show the question and the suggested answer in Portuguese">Português</button>
+          </div>
+          <div id="question-list" class="question-list" aria-live="polite"></div>
+        </section>
+
+        <section id="quiz-view" class="panel-view polls-view" role="tabpanel" aria-label="End-of-talk quiz" hidden></section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/shared/vendor/mqtt.min.js"></script>
+  <script type="module" src="/master/main.js"></script>
+</body>
+</html>

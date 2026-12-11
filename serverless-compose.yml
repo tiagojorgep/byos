@@ -1,0 +1,59 @@
+services:
+  dynamodb:
+    path: src/resources/aws/dynamodb
+
+  cognito:
+    path: src/resources/aws/cognito
+
+  iot:
+    path: src/resources/aws/iot
+
+  s3:
+    path: src/resources/aws/s3
+
+  cloudfront:
+    path: src/resources/aws/cloudfront
+    # Reads the bucket name from SSM at deploy time
+    dependsOn:
+      - s3
+
+  apigateway:
+    path: src/resources/aws/apigateway
+    dependsOn:
+      - cognito
+      - cloudfront
+
+  # The layer must be built first: scripts/build_layer.sh
+  layer-helpers:
+    path: src/layers/helpers
+
+  create-session:
+    path: src/functions/api/create_session
+    dependsOn:
+      - dynamodb
+      - cognito
+      - iot
+      - cloudfront
+      - apigateway
+      - layer-helpers
+
+  get-session-stats:
+    path: src/functions/api/get_session_stats
+    dependsOn:
+      - dynamodb
+      - apigateway
+      - create-session
+      - layer-helpers
+
+  presence-tracker:
+    path: src/functions/workers/presence_tracker
+    dependsOn:
+      - dynamodb
+      - layer-helpers
+
+  answer-suggester:
+    path: src/functions/workers/answer_suggester
+    dependsOn:
+      - dynamodb
+      - iot
+      - layer-helpers

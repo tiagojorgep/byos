@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Presentation</title>
+  <link rel="stylesheet" href="/shared/style.css">
+  <style>
+    body { overflow: hidden; }
+    iframe.deck { position: fixed; inset: 0; height: 100dvh; }
+  </style>
+</head>
+<body>
+  <iframe id="deck-frame" class="deck" title="Presentation"></iframe>
+  <div id="overlay" class="overlay">Connecting...</div>
+  <div id="badge" class="badge" hidden></div>
+  <button id="fullscreen-prompt" type="button" class="fullscreen-prompt" hidden>Tap to view in fullscreen</button>
+  <button id="fullscreen-button" type="button" class="fullscreen-button secondary" hidden aria-label="Enter fullscreen">Fullscreen</button>
+
+  <section id="poll-card" class="viewer-poll" aria-live="polite" aria-labelledby="poll-question" hidden>
+    <div class="viewer-poll-head">
+      <span id="poll-status" class="poll-status">Live poll</span>
+      <button id="poll-minimize" type="button" class="secondary small" aria-label="Minimize the poll">Hide</button>
+    </div>
+    <h2 id="poll-question" class="viewer-poll-question"></h2>
+    <div id="poll-options" class="viewer-poll-options"></div>
+    <p id="poll-note" class="poll-note"></p>
+  </section>
+  <button id="poll-reopen" type="button" class="poll-reopen" hidden>Poll</button>
+
+  <div id="quiz-layer" class="quiz-layer" aria-live="polite" hidden></div>
+  <button id="ask-button" type="button" class="ask-button" hidden aria-label="Ask the speakers a question" title="Ask a question">?</button>
+  <section id="ask-card" class="viewer-poll ask-card" role="dialog" aria-modal="false" aria-labelledby="ask-title" hidden>
+    <div class="viewer-poll-head">
+      <span id="ask-title" class="poll-status">Ask the speakers</span>
+      <button id="ask-close" type="button" class="secondary small" aria-label="Close">Close</button>
+    </div>
+    <form id="ask-form" class="ask-form" autocomplete="on" novalidate>
+      <label>Name <input id="ask-name" type="text" maxlength="60" autocomplete="name" required></label>
+      <label>Country <input id="ask-country" type="text" maxlength="56" list="countries" autocomplete="country-name" required></label>
+      <datalist id="countries"></datalist>
+      <label>Question
+        <textarea id="ask-text" rows="4" maxlength="500" required></textarea>
+        <span id="ask-count" class="field-hint">0 / 500</span>
+      </label>
+      <p id="ask-error" class="error" role="alert"></p>
+      <div class="ask-actions">
+        <button id="ask-submit" type="submit">Send question</button>
+        <button id="ask-cancel" type="button" class="secondary">Cancel</button>
+      </div>
+    </form>
+    <div id="ask-sent" class="ask-sent" hidden>
+      <p class="viewer-poll-question">Thanks! Your question went to the speakers.</p>
+      <button id="ask-again" type="button" class="secondary small">Ask another question</button>
+    </div>
+  </section>
+
+  <script src="/shared/vendor/mqtt.min.js"></script>
+  <script type="module" src="/viewer/main.js"></script>
+</body>
+</html>

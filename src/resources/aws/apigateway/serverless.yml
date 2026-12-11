@@ -1,0 +1,129 @@
+service: remote-presentation-apigateway
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  region: us-east-2
+  stage: ${opt:stage, 'dev'}
+
+custom:
+  ssmPrefix: /remote-presentation/${self:provider.stage}
+  webOrigin: https://${ssm:/remote-presentation/${self:provider.stage}/distribution-domain}
+
+# Shared REST API. Function services attach their routes to it through
+# provider.apiGateway (restApiId, restApiResources) and reuse the single Cognito authorizer.
+resources:
+  Resources:
+    RestApi:
+      Type: AWS::ApiGateway::RestApi
+      Properties:
+        Name: remote-presentation-${self:provider.stage}
+        EndpointConfiguration:
+          Types:
+            - REGIONAL
+
+    V1Resource:
+      Type: AWS::ApiGateway::Resource
+      Properties:
+        RestApiId: !Ref RestApi
+        ParentId: !GetAtt RestApi.RootResourceId
+        PathPart: v1
+
+    SessionsResource:
+      Type: AWS::ApiGateway::Resource
+      Properties:
+        RestApiId: !Ref RestApi
+        ParentId: !Ref V1Resource
+        PathPart: sessions
+
+    # CORS preflight for /v1/sessions lives with the stack that owns the resource. If two
+    # function services declared `cors` on it, both would try to create the same OPTIONS method.
+    SessionsOptionsMethod:
+      Type: AWS::ApiGateway::Method
+      Properties:
+        RestApiId: !Ref RestApi
+        ResourceId: !Ref SessionsResource
+        HttpMethod: OPTIONS
+        AuthorizationType: NONE
+        Integration:
+          Type: MOCK
+          RequestTemplates:
+            application/json: '{"statusCode": 200}'
+          IntegrationResponses:
+            - StatusCode: '200'
+              ResponseParameters:
+                method.response.header.Access-Control-Allow-Origin: "'${self:custom.webOrigin}'"
+                method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+                method.response.header.Access-Control-Allow-Methods: "'OPTIONS,POST'"
+        MethodResponses:
+          - StatusCode: '200'
+            ResponseParameters:
+              method.response.header.Access-Control-Allow-Origin: true
+              method.response.header.Access-Control-Allow-Headers: true
+              method.response.header.Access-Control-Allow-Methods: true
+
+    CognitoAuthorizer:
+      Type: AWS::ApiGateway::Authorizer
+      Properties:
+        Name: remote-presentation-${self:provider.stage}-cognito
+        Type: COGNITO_USER_POOLS
+        IdentitySource: method.request.header.Authorization
+        RestApiId: !Ref RestApi
+        ProviderARNs:
+          - ${ssm:/remote-presentation/${self:provider.stage}/user-pool-arn}
+
+    # Errors produced by API Gateway itself (e.g. 401 from the authorizer) carry no CORS
+    # headers by default, which the browser reports as a CORS failure instead of the real status.
+    Default4xxResponse:
+      Type: AWS::ApiGateway::GatewayResponse
+      Properties:
+        RestApiId: !Ref RestApi
+        ResponseType: DEFAULT_4XX
+        ResponseParameters:
+          gatewayresponse.header.Access-Control-Allow-Origin: "'${self:custom.webOrigin}'"
+          gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+
+    Default5xxResponse:
+      Type: AWS::ApiGateway::GatewayResponse
+      Properties:
+        RestApiId: !Ref RestApi
+        ResponseType: DEFAULT_5XX
+        ResponseParameters:
+          gatewayresponse.header.Access-Control-Allow-Origin: "'${self:custom.webOrigin}'"
+          gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+
+    RestApiIdParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/api-rest-api-id
+        Type: String
+        Value: !Ref RestApi
+
+    RootResourceIdParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/api-root-resource-id
+        Type: String
+        Value: !GetAtt RestApi.RootResourceId
+
+    SessionsResourceIdParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/api-sessions-resource-id
+        Type: String
+        Value: !Ref SessionsResource
+
+    AuthorizerIdParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/api-authorizer-id
+        Type: String
+        Value: !Ref CognitoAuthorizer
+
+    # The stage itself is created by the function services when they deploy
+    ApiBaseUrlParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/api-base-url
+        Type: String
+        Value: !Sub https://${RestApi}.execute-api.${AWS::Region}.amazonaws.com/${self:provider.stage}

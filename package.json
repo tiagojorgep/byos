@@ -1,0 +1,15 @@
+{
+  "name": "remote-presentation",
+  "private": true,
+  "description": "BYOS (Bring Your Own Screen): live slides, polls, questions and a quiz on the audience's phones, over AWS IoT Core",
+  "scripts": {
+    "sls": "serverless",
+    "vendor:mqtt": "cp node_modules/mqtt/dist/mqtt.min.js web/src/shared/vendor/mqtt.min.js && cp node_modules/mqtt/LICENSE.md web/src/shared/vendor/mqtt.LICENSE",
+    "test:web": "node --test web/tests/unit/"
+  },
+  "devDependencies": {
+    "mqtt": "^5.16.1",
+    "serverless": "^4.46.0"
+  },
+  "type": "module"
+}

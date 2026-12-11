@@ -1,0 +1,7 @@
+# Development and test dependencies only. Lambda runtime dependencies live in src/layers/helpers/python/requirements.txt
+-r src/layers/helpers/python/requirements.txt
+boto3
+pytest
+pytest-cov
+moto[dynamodb,iot]
+cfn-lint

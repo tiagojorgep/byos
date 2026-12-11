@@ -1,0 +1,31 @@
+service: remote-presentation-layer-helpers
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  region: us-east-2
+  stage: ${opt:stage, 'dev'}
+
+custom:
+  ssmPrefix: /remote-presentation/${self:provider.stage}
+
+# Shared code layer: models, services and utils plus jsonschema.
+# Build it first with scripts/build_layer.sh (output: .build/python).
+layers:
+  helpers:
+    path: .build
+    name: remote-presentation-${self:provider.stage}-helpers
+    description: Shared models, services and utils for remote-presentation functions
+    compatibleRuntimes:
+      - python3.14
+    compatibleArchitectures:
+      - arm64
+
+resources:
+  Resources:
+    LayerArnParameter:
+      Type: AWS::SSM::Parameter
+      Properties:
+        Name: ${self:custom.ssmPrefix}/helpers-layer-arn
+        Type: String
+        Value: !Ref HelpersLambdaLayer

@@ -1,0 +1,13 @@
+.venv/
+.env
+.serverless/
+.pytest_cache/
+__pycache__/
+*.pyc
+logs/
+node_modules/
+web/dist/
+web/src/shared/config.js
+.DS_Store
+src/layers/helpers/.build/
+.coverage
