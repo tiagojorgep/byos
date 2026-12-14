@@ -224,7 +224,7 @@ export function createQuizView({ root, sessionId, playerId, screen, publish, rea
   }
 
   function updateCounters() {
-    for (const node of root.querySelectorAll('.qz-players, .qz-count')) node.textContent = playersLabel(state.players);
+    for (const node of root.querySelectorAll('.qz-players, p.qz-count')) node.textContent = playersLabel(state.players);
     const answered = root.querySelector('.qz-answered');
     if (answered) answered.textContent = t('answered', { n: state.answered ?? 0 });
   }
