@@ -2,6 +2,8 @@
 
 BYOS was born from a real problem: we were going to speak at a community meetup at AWS re:Invent and found out there would be no screen for slides. Instead of giving up on visuals, we turned every audience member's phone into the presentation screen. The name plays on the well-known BYOD (*Bring Your Own Device*) and sums up the idea: each person brings their own screen, opens a link and follows the slides in real time. And the screen is not only for watching: the audience votes in polls, sends questions at any time and plays a quiz at the end, turning the talk into a conversation. Everything runs serverless on AWS, with security designed in from the start, so that no projector, or the lack of one, gets in the way of a good talk.
 
+![BYOS demo: presenter panel and an audience phone, through slides, a live poll, a question with an AI-drafted answer, the quiz and the prize draw](docs/images/demo.gif)
+
 ## How it works
 
 A presenter (master) drives an HTML deck and every viewer follows it live on their own device after opening a link (usually shared as a QR code). Slide changes and a laser pointer travel over AWS IoT Core (MQTT over WebSocket). Audience metrics (online now, peak, total connections) are recorded per session in DynamoDB.
@@ -9,6 +11,32 @@ A presenter (master) drives an HTML deck and every viewer follows it live on the
 This README covers the architecture, decisions, conventions, how to run and deploy, and the backlog. Keep it updated when something here changes.
 
 ---
+
+## Screenshots
+
+Captured from the published web app with a simulated session (fake sign-in, MQTT and Bedrock responses, four test phones). Names and answers are examples.
+
+**Presenter**
+
+| Slide with speaker notes | Live poll results |
+|---|---|
+| ![Presenter panel with the slide and speaker notes side by side](docs/images/presenter-notes.png) | ![Presenter panel with a live poll and its results](docs/images/presenter-poll.png) |
+| **Questions with an AI-drafted answer (EN + PT)** | **Quiz results and prize draw** |
+| ![Presenter panel with audience questions and suggested answers from Amazon Bedrock](docs/images/presenter-questions-ai.png) | ![Presenter panel with the final quiz standings and the prize draw winner](docs/images/presenter-prize-draw.png) |
+
+**Audience phone**
+
+| Slide | Poll | Ask a question |
+|---|---|---|
+| ![Slide on a phone](docs/images/phone-slide.png) | ![Poll card on a phone](docs/images/phone-poll.png) | ![Question form on a phone](docs/images/phone-question.png) |
+| **Quiz question** | **Quiz reveal** | **Winner** |
+| ![Quiz question with a countdown on a phone](docs/images/phone-quiz-question.png) | ![Quiz answer reveal with points on a phone](docs/images/phone-quiz-reveal.png) | ![Winner screen with the ticket on a phone](docs/images/phone-winner.png) |
+
+**Projector view** (`/p/{session_id}?screen`)
+
+| Quiz question | Winner |
+|---|---|
+| ![Quiz question in the projector view](docs/images/projector-quiz-question.png) | ![Final results and winner in the projector view](docs/images/projector-winner.png) |
 
 ## Status
 
